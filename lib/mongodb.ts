@@ -52,13 +52,18 @@ function getClientPromise(): Promise<MongoClient> {
   return clientPromise;
 }
 
-// Database name from env: local dev uses parental-pal_dev, production uses parental-pal
-const dbName = process.env.MONGODB_DB_NAME || "parental-pal";
+function getDbName(): string {
+  const dbName = process.env.MONGODB_DB_NAME?.trim();
+  if (!dbName) {
+    throw new Error("Please set MONGODB_DB_NAME");
+  }
+  return dbName;
+}
 
 // Helper function to get database
 export async function getDb(): Promise<Db> {
   const client = await getClientPromise();
-  return client.db(dbName);
+  return client.db(getDbName());
 }
 
 // Helper function to get collection

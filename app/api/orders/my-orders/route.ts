@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import clientPromise from "@/lib/mongodb";
+import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 
 // Get all orders for the current user
@@ -15,8 +15,7 @@ export async function GET() {
       );
     }
 
-    const client = await clientPromise();
-    const db = client.db();
+    const db = await getDb();
 
     // Fetch user's orders - match by userId OR customerEmail
     const orders = await db

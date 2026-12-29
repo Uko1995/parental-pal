@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import clientPromise from "@/lib/mongodb";
+import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import crypto from "crypto";
 
@@ -20,8 +20,7 @@ export async function GET(
       );
     }
 
-    const client = await clientPromise();
-    const db = client.db();
+    const db = await getDb();
 
     // Find order
     let order;
@@ -139,8 +138,7 @@ export async function POST(
       );
     }
 
-    const client = await clientPromise();
-    const db = client.db();
+    const db = await getDb();
 
     // Find and verify order
     let order;

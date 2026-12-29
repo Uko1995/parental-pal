@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/auth";
-import clientPromise from "@/lib/mongodb";
+import { getDb } from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import crypto from "crypto";
 
@@ -21,8 +21,7 @@ export async function POST(
 
     const { id: orderId } = await context.params;
 
-    const client = await clientPromise();
-    const db = client.db();
+    const db = await getDb();
 
     // Find order
     let order;
