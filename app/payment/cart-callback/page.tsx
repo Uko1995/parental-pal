@@ -27,6 +27,7 @@ export default function CartCallbackPage() {
   const [orders, setOrders] = useState<OrderResult[]>([]);
   const [hasSoftcopy, setHasSoftcopy] = useState(false);
   const [hasPaperback, setHasPaperback] = useState(false);
+  const [isGuest, setIsGuest] = useState(false);
 
   useEffect(() => {
     const verifyPayment = async () => {
@@ -59,12 +60,20 @@ export default function CartCallbackPage() {
             )
           );
 
-          // Clear cart after successful payment
-          await fetch("/api/cart", {
-            method: "DELETE",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({}),
-          });
+          localStorage.removeItem("guest_cart");
+          window.dispatchEvent(new Event("cart-updated"));
+
+          const cartResponse = await fetch("/api/cart");
+          const cartData = await cartResponse.json();
+          setIsGuest(Boolean(cartData.isGuest));
+
+          if (!cartData.isGuest) {
+            await fetch("/api/cart", {
+              method: "DELETE",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({}),
+            });
+          }
 
           toast.success("Payment successful! Your orders are confirmed.");
         } else {
@@ -160,15 +169,21 @@ export default function CartCallbackPage() {
 
             {/* Action Buttons */}
             <div className="space-y-3">
-              <Link
-                href="/profile/orders"
-                className="block w-full bg-[#90AC19] hover:bg-[#7A9216] text-white font-semibold py-3 px-6 rounded-lg text-center transition-colors"
-              >
-                View My Orders
-              </Link>
+              {!isGuest && (
+                <Link
+                  href="/profile/orders"
+                  className="block w-full bg-[#90AC19] hover:bg-[#7A9216] text-white font-semibold py-3 px-6 rounded-lg text-center transition-colors"
+                >
+                  View My Orders
+                </Link>
+              )}
               <Link
                 href="/products"
-                className="block w-full border-2 border-[#90AC19] text-[#90AC19] hover:bg-[#90AC19]/5 font-semibold py-3 px-6 rounded-lg text-center transition-colors"
+                className={`block w-full font-semibold py-3 px-6 rounded-lg text-center transition-colors ${
+                  isGuest
+                    ? "bg-[#90AC19] hover:bg-[#7A9216] text-white"
+                    : "border-2 border-[#90AC19] text-[#90AC19] hover:bg-[#90AC19]/5"
+                }`}
               >
                 Continue Shopping
               </Link>

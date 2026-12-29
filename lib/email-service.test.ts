@@ -83,6 +83,25 @@ describe("payment request copy", () => {
     assertPaymentOptions(html, text);
   });
 
+  it("can point invoice reminders at Profile invoices", () => {
+    const { html, text } = emailTemplates.paymentReminder({
+      parentName: "Jane Doe",
+      serviceLabel: "Tutoring",
+      amount: 15000,
+      dueDate: "2026-10-01",
+      dueLine: "Payment is due 5 days before your last session",
+      daysRemaining: 1,
+      profileUrl: "https://example.com/profile?tab=invoices",
+      ctaLabel: "Pay from Profile → Invoices",
+      paymentCopy:
+        "Please complete payment for this invoice. Payment is due 5 days before your last session.",
+    });
+
+    assert.match(html, /Pay from Profile → Invoices/);
+    assert.match(html, /profile\?tab=invoices/);
+    assert.match(text ?? "", /Pay from Profile → Invoices/);
+  });
+
   it("includes Paystack checkout and bank transfer on invoices", () => {
     const { html, text } = emailTemplates.invoice("Jane Doe", {
       invoiceNumber: "INV-1",
@@ -106,5 +125,36 @@ describe("payment request copy", () => {
 
     assert.match(html, /Payment Instructions/);
     assertPaymentOptions(html, text);
+  });
+
+  it("labels session invoices and includes the profile invoices pay link", () => {
+    const { html, text } = emailTemplates.invoice("Jane Doe", {
+      invoiceNumber: "PINV-1",
+      bookingId: "PINV-1",
+      referenceLabel: "Invoice",
+      invoiceDate: new Date("2026-09-25"),
+      dueDate: new Date("2026-10-02"),
+      serviceType: "tutoring",
+      children: [{ name: "Ada" }],
+      items: [
+        {
+          description: "2026-10-10 — Ada — Tutoring — Math session",
+          quantity: 1,
+          unitPrice: 15000,
+          total: 15000,
+        },
+      ],
+      subtotal: 15000,
+      totalAmount: 15000,
+      currency: "₦",
+      payUrl: "https://example.com/profile?tab=invoices",
+    });
+
+    assert.match(html, /Invoice:/);
+    assert.match(html, /Ada/);
+    assert.doesNotMatch(html, /Ada \(undefined years\)/);
+    assert.match(html, /Pay from Profile → Invoices/);
+    assert.match(text ?? "", /Invoice: #PINV-1/);
+    assert.match(text ?? "", /Pay from Profile → Invoices/);
   });
 });

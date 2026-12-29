@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminUser, resolveParentByEmail } from "@/lib/admin-parent-invoice";
 import { ParentInvoiceRepository } from "@/lib/ParentInvoiceRepository";
+import { sendParentInvoiceEmail } from "@/lib/parent-invoice-emails";
 
 export async function POST(
   req: NextRequest,
@@ -56,14 +57,26 @@ export async function POST(
     },
   });
 
+  if (!updated) {
+    return NextResponse.json(
+      { error: "Failed to submit invoice" },
+      { status: 500 },
+    );
+  }
+
+  const emailResult = await sendParentInvoiceEmail(updated);
+
   return NextResponse.json({
-    invoice: updated
-      ? {
-          ...updated,
-          _id: updated._id?.toString(),
-          userId: updated.userId.toString(),
-          linkedBookingId: updated.linkedBookingId?.toString(),
-        }
-      : null,
+    invoice: {
+      ...updated,
+      _id: updated._id?.toString(),
+      userId: updated.userId.toString(),
+      linkedBookingId: updated.linkedBookingId?.toString(),
+    },
+    emailSent: emailResult.success,
+    sentTo: emailResult.sentTo,
+    emailWarning: emailResult.success
+      ? undefined
+      : emailResult.error || "Invoice submitted, but the email could not be sent",
   });
 }

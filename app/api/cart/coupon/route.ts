@@ -14,18 +14,14 @@ import {
   isGirlsHangout2026Product,
 } from "@/lib/product-promotions";
 import { CACHE_TAGS } from "@/lib/cache-config";
+import { buildGuestCart } from "@/lib/guest-cart";
+import type { CartInterface } from "@/models/Cart";
 
 // POST /api/cart/coupon - Apply coupon to cart
 export async function POST(request: NextRequest) {
   try {
     const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { success: false, error: "Please login to apply coupon" },
-        { status: 401 }
-      );
-    }
-
+    const userId = session?.user?.id ?? null;
     const body = await request.json();
 
     if (!body.code) {
@@ -35,8 +31,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get user's cart
-    const cart = await CartRepository.getOrCreateCart(session.user.id);
+    let cart: CartInterface;
+    if (userId) {
+      cart = await CartRepository.getOrCreateCart(userId);
+    } else {
+      const guestCart = await buildGuestCart(body.items);
+      if (!guestCart.ok) {
+        return NextResponse.json(
+          { success: false, error: guestCart.error },
+          { status: guestCart.status },
+        );
+      }
+      cart = guestCart.cart;
+    }
 
     if (cart.items.length === 0) {
       return NextResponse.json(
@@ -67,12 +74,19 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const updatedCart = await CartRepository.applyCoupon(
-        session.user.id,
-        code,
-        GH2026_SOFTCOPY_UNIT_PRICE,
-        "fixed",
-      );
+      const updatedCart = userId
+        ? await CartRepository.applyCoupon(
+            userId,
+            code,
+            GH2026_SOFTCOPY_UNIT_PRICE,
+            "fixed",
+          )
+        : {
+            ...cart,
+            couponCode: code,
+            couponDiscount: GH2026_SOFTCOPY_UNIT_PRICE,
+            couponType: "fixed" as const,
+          };
 
       if (!updatedCart) {
         return NextResponse.json(
@@ -90,6 +104,7 @@ export async function POST(request: NextRequest) {
         success: true,
         message: promoDisplay.promoMessage,
         data: {
+          couponCode: code,
           discountType: "fixed",
           discountValue: GH2026_SOFTCOPY_UNIT_PRICE,
           discountAmount: totals.discount,
@@ -126,12 +141,19 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const updatedCart = await CartRepository.applyCoupon(
-        session.user.id,
-        code,
-        BDG_SOFTCOPY_UNIT_PRICE,
-        "fixed",
-      );
+      const updatedCart = userId
+        ? await CartRepository.applyCoupon(
+            userId,
+            code,
+            BDG_SOFTCOPY_UNIT_PRICE,
+            "fixed",
+          )
+        : {
+            ...cart,
+            couponCode: code,
+            couponDiscount: BDG_SOFTCOPY_UNIT_PRICE,
+            couponType: "fixed" as const,
+          };
 
       if (!updatedCart) {
         return NextResponse.json(
@@ -149,6 +171,7 @@ export async function POST(request: NextRequest) {
         success: true,
         message: promoDisplay.promoMessage,
         data: {
+          couponCode: code,
           discountType: "fixed",
           discountValue: BDG_SOFTCOPY_UNIT_PRICE,
           discountAmount: totals.discount,
@@ -160,7 +183,7 @@ export async function POST(request: NextRequest) {
 
     const validation = await CouponRepository.validateCoupon(
       body.code,
-      session.user.id,
+      userId,
       cart,
     );
 
@@ -171,12 +194,19 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const updatedCart = await CartRepository.applyCoupon(
-      session.user.id,
-      validation.coupon!.code,
-      validation.coupon!.discountValue,
-      validation.coupon!.discountType,
-    );
+    const updatedCart = userId
+      ? await CartRepository.applyCoupon(
+          userId,
+          validation.coupon!.code,
+          validation.coupon!.discountValue,
+          validation.coupon!.discountType,
+        )
+      : {
+          ...cart,
+          couponCode: validation.coupon!.code,
+          couponDiscount: validation.coupon!.discountValue,
+          couponType: validation.coupon!.discountType,
+        };
 
     if (!updatedCart) {
       return NextResponse.json(
@@ -187,7 +217,7 @@ export async function POST(request: NextRequest) {
 
     const totals = await CartRepository.calculateTotalsWithPromotions(
       updatedCart,
-      session.user.id,
+      userId,
     );
     const promoDisplay = getCartPromoDisplay(validation.coupon!.code);
 
@@ -220,14 +250,16 @@ export async function POST(request: NextRequest) {
 export async function DELETE() {
   try {
     const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { success: false, error: "Please login to remove coupon" },
-        { status: 401 }
-      );
+    const userId = session?.user?.id ?? null;
+
+    if (!userId) {
+      return NextResponse.json({
+        success: true,
+        message: "Coupon removed",
+      });
     }
 
-    const cart = await CartRepository.removeCoupon(session.user.id);
+    const cart = await CartRepository.removeCoupon(userId);
 
     if (!cart) {
       return NextResponse.json(
@@ -238,7 +270,7 @@ export async function DELETE() {
 
     const totals = await CartRepository.calculateTotalsWithPromotions(
       cart,
-      session.user.id,
+      userId,
     );
 
     // Invalidate cart cache immediately

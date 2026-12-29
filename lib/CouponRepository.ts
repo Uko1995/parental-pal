@@ -248,7 +248,7 @@ export class CouponRepository {
   // Validate coupon for a cart
   static async validateCoupon(
     code: string,
-    userId: string | ObjectId,
+    userId: string | ObjectId | null,
     cart: CartInterface
   ): Promise<CouponValidationResult> {
     const coupon = await this.getCouponByCode(code);

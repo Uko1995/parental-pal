@@ -1,10 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { BookingInterface } from "@/models/Booking";
+import type { ParentInvoiceInterface } from "@/models/ParentInvoice";
 import {
+  buildInvoicePaymentReminderEmail,
   buildPaymentReminderEmail,
   getDueDateForReminderType,
   getTargetDueDatesForToday,
+  isEligibleForInvoicePaymentReminder,
   isEligibleForPaymentReminder,
   wasReminderAlreadySent,
 } from "./booking-payment-reminders";
@@ -91,5 +94,69 @@ describe("booking-payment-reminders", () => {
     assert.match(email.subject, /4 days left/i);
     assert.match(email.html, /₦48,000/);
     assert.match(email.text, /Profile → Payments/i);
+  });
+
+  it("skips ineligible session invoices", () => {
+    const base = {
+      invoiceNumber: "PINV-1",
+      status: "pending_payment" as const,
+      paymentDueDate: "2026-06-07",
+      totalAmount: 15000,
+      payment: { status: "pending" as const },
+      lineItems: [],
+    } as unknown as ParentInvoiceInterface;
+
+    assert.equal(
+      isEligibleForInvoicePaymentReminder(base, "4_day", "parent@example.com")
+        .ok,
+      true,
+    );
+    assert.equal(
+      isEligibleForInvoicePaymentReminder(
+        { ...base, status: "paid", payment: { status: "paid" } },
+        "4_day",
+        "parent@example.com",
+      ).ok,
+      false,
+    );
+    assert.equal(
+      isEligibleForInvoicePaymentReminder(
+        { ...base, status: "draft" },
+        "4_day",
+        "parent@example.com",
+      ).ok,
+      false,
+    );
+    assert.equal(
+      isEligibleForInvoicePaymentReminder(base, "4_day", "").ok,
+      false,
+    );
+    assert.equal(
+      isEligibleForInvoicePaymentReminder(
+        {
+          ...base,
+          paymentReminders: { fourDaySentAt: "2026-06-03" },
+        },
+        "4_day",
+        "parent@example.com",
+      ).ok,
+      false,
+    );
+  });
+
+  it("builds session invoice payment reminder email content", () => {
+    const invoice = {
+      invoiceNumber: "PINV-9",
+      totalAmount: 48000,
+      paymentDueDate: "2026-06-07",
+      lineItems: [{ serviceType: "tutoring" }],
+    } as ParentInvoiceInterface;
+
+    const email = buildInvoicePaymentReminderEmail(invoice, "Ada", 4);
+    assert.match(email.subject, /Payment reminder/i);
+    assert.match(email.subject, /4 days left/i);
+    assert.match(email.html, /₦48,000/);
+    assert.match(email.html, /Profile → Invoices/i);
+    assert.match(email.text, /Profile → Invoices/i);
   });
 });

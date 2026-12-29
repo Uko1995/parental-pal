@@ -377,6 +377,8 @@ export const emailTemplates = {
     profileUrl,
     bankTransfer,
     narrationReference,
+    ctaLabel,
+    paymentCopy,
   }: {
     parentName: string;
     serviceLabel: string;
@@ -387,7 +389,13 @@ export const emailTemplates = {
     profileUrl: string;
     bankTransfer?: BankTransferDetails;
     narrationReference?: string;
+    ctaLabel?: string;
+    paymentCopy?: string;
   }) => {
+    const resolvedCtaLabel = ctaLabel || "Pay from Profile → Payments";
+    const resolvedPaymentCopy =
+      paymentCopy ||
+      "Please complete payment to keep your booking confirmed. Payment is due 5 days before your last session.";
     const dueDateDisplay = dueDate
       ? new Date(dueDate).toLocaleDateString("en-US", {
           month: "short",
@@ -452,10 +460,10 @@ export const emailTemplates = {
               Amount due: ₦${amount.toLocaleString()}
             </div>
 
-            <p>Please complete payment to keep your booking confirmed. Payment is due 5 days before your last session.</p>
+            <p>${resolvedPaymentCopy}</p>
 
             <center>
-              <a href="${profileUrl}" class="cta-button">Pay from Profile → Payments</a>
+              <a href="${profileUrl}" class="cta-button">${resolvedCtaLabel}</a>
             </center>
 
             <div class="booking-details">${paymentOptionsHtml({
@@ -471,7 +479,7 @@ export const emailTemplates = {
       </body>
       </html>
     `,
-      text: `Hello ${parentName}, ${urgencyCopy} ${dueLine}. Service: ${serviceLabel}. Amount due: ₦${amount.toLocaleString()}. Due date: ${dueDateDisplay}. Pay from Profile → Payments: ${profileUrl}\n${paymentOptionsText({ bank: bankTransfer, narrationReference })}`,
+      text: `Hello ${parentName}, ${urgencyCopy} ${dueLine}. Service: ${serviceLabel}. Amount due: ₦${amount.toLocaleString()}. Due date: ${dueDateDisplay}. ${resolvedCtaLabel}: ${profileUrl}\n${paymentOptionsText({ bank: bankTransfer, narrationReference })}`,
     };
   },
 
@@ -974,10 +982,12 @@ export const emailTemplates = {
     invoiceDetails: {
       invoiceNumber: string;
       bookingId: string;
+      referenceLabel?: string;
       invoiceDate: Date;
       dueDate: Date;
       serviceType: string;
-      children: Array<{ name: string; age: number }>;
+      children: Array<{ name: string; age?: number }>;
+      payUrl?: string;
       schedule?: {
         startDate?: string;
         endDate?: string;
@@ -1053,7 +1063,9 @@ export const emailTemplates = {
                   <strong>${parentName}</strong>
                 </div>
                 <div style="margin-top: 10px;">
-                  <div class="info-label">Booking ID:</div>
+                  <div class="info-label">${
+                    invoiceDetails.referenceLabel || "Booking ID"
+                  }:</div>
                   <div class="info-value">#${invoiceDetails.bookingId}</div>
                 </div>
               </div>
@@ -1099,7 +1111,9 @@ export const emailTemplates = {
               ${invoiceDetails.children
                 .map(
                   (child) =>
-                    `<span class="child-item">${child.name} (${child.age} years)</span>`
+                    `<span class="child-item">${child.name}${
+                      child.age != null ? ` (${child.age} years)` : ""
+                    }</span>`
                 )
                 .join("")}
             </div>
@@ -1221,6 +1235,11 @@ export const emailTemplates = {
                     ? `<p style="margin: 0 0 12px 0;">${invoiceDetails.paymentInstructions}</p>`
                     : ""
                 }
+                ${
+                  invoiceDetails.payUrl
+                    ? `<p style="margin: 0 0 12px 0;"><a href="${invoiceDetails.payUrl}" style="color: #856404; font-weight: bold;">Pay from Profile → Invoices</a></p>`
+                    : ""
+                }
                 ${paymentOptionsHtml({
                   bank: invoiceDetails.bankTransfer,
                   narrationReference: invoiceDetails.narrationReference,
@@ -1257,7 +1276,7 @@ INVOICE #${invoiceDetails.invoiceNumber}
 ParentalPal Services
 
 Bill To: ${parentName}
-Booking ID: #${invoiceDetails.bookingId}
+${invoiceDetails.referenceLabel || "Booking ID"}: #${invoiceDetails.bookingId}
 Invoice Date: ${invoiceDetails.invoiceDate.toLocaleDateString()}
 Due Date: ${invoiceDetails.dueDate.toLocaleDateString()}
 
@@ -1270,7 +1289,11 @@ ${
 ${
   invoiceDetails.children && invoiceDetails.children.length > 0
     ? `Children: ${invoiceDetails.children
-        .map((child) => `${child.name} (${child.age} years)`)
+        .map((child) =>
+          child.age != null
+            ? `${child.name} (${child.age} years)`
+            : child.name
+        )
         .join(", ")}`
     : ""
 }
@@ -1308,6 +1331,10 @@ TOTAL AMOUNT DUE: ${
 ${
   invoiceDetails.paymentInstructions
     ? `${invoiceDetails.paymentInstructions}\n`
+    : ""
+}${
+  invoiceDetails.payUrl
+    ? `Pay from Profile → Invoices: ${invoiceDetails.payUrl}\n`
     : ""
 }${paymentOptionsText({
   bank: invoiceDetails.bankTransfer,

@@ -3,6 +3,7 @@ import { auth } from "@/auth";
 import { UserRepository } from "@/lib/UserRepository";
 import { ParentInvoiceRepository } from "@/lib/ParentInvoiceRepository";
 import { validateParentInvoiceLineItems } from "@/lib/parent-invoice";
+import { sendParentInvoiceEmail } from "@/lib/parent-invoice-emails";
 
 export async function POST(
   _req: Request,
@@ -48,5 +49,22 @@ export async function POST(
     },
   });
 
-  return NextResponse.json({ success: true, invoice: updated });
+  if (!updated) {
+    return NextResponse.json(
+      { error: "Failed to submit invoice" },
+      { status: 500 },
+    );
+  }
+
+  const emailResult = await sendParentInvoiceEmail(updated);
+
+  return NextResponse.json({
+    success: true,
+    invoice: updated,
+    emailSent: emailResult.success,
+    sentTo: emailResult.sentTo,
+    emailWarning: emailResult.success
+      ? undefined
+      : emailResult.error || "Invoice submitted, but the email could not be sent",
+  });
 }

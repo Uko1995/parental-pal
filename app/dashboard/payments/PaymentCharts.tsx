@@ -260,11 +260,11 @@ export default function PaymentCharts({ analytics }: PaymentChartsProps) {
         {/* Revenue by Service */}
         <div className="card bg-base-100 shadow-lg">
           <div className="card-body">
-            <h2 className="card-title text-lg mb-4">Revenue by Service</h2>
+            <h2 className="card-title text-lg mb-4">Revenue by Service and Product</h2>
             <div className="h-80">
               {serviceData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-gray-500">
-                  No paid bookings yet
+                  No paid payments yet
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">

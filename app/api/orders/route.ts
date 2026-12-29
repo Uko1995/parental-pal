@@ -26,6 +26,13 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    if (session.user.role !== "admin") {
+      return NextResponse.json(
+        { success: false, error: "Forbidden" },
+        { status: 403 }
+      );
+    }
+
     const searchParams = request.nextUrl.searchParams;
     const status = searchParams.get("status") || undefined;
     const orderType = searchParams.get("orderType") || undefined;
