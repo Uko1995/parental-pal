@@ -370,7 +370,7 @@ export class CartRepository {
     }
 
     const [validation, best] = await Promise.all([
-      cart.couponCode && userId
+      cart.couponCode
         ? CouponRepository.validateCoupon(cart.couponCode, userId, cart)
         : Promise.resolve(null),
       CouponRepository.findBestAutoProductCoupon(userId, cart),

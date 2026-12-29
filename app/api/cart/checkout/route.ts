@@ -14,18 +14,14 @@ import { OrderInterface } from "@/models/Order";
 import { ObjectId } from "mongodb";
 import { v4 as uuidv4 } from "uuid";
 import { CACHE_TAGS } from "@/lib/cache-config";
+import { buildGuestCart } from "@/lib/guest-cart";
+import type { CartInterface } from "@/models/Cart";
 
 // POST /api/cart/checkout - Create orders from cart and initialize payment
 export async function POST(request: NextRequest) {
   try {
     const session = await auth();
-    if (!session?.user?.id) {
-      return NextResponse.json(
-        { success: false, error: "Please login to checkout" },
-        { status: 401 }
-      );
-    }
-
+    const userId = session?.user?.id ?? null;
     const body = await request.json();
 
     // Validate customer info
@@ -36,8 +32,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get cart
-    const cart = await CartRepository.getCartByUserId(session.user.id);
+    let cart: CartInterface | null = null;
+    if (userId) {
+      cart = await CartRepository.getCartByUserId(userId);
+    } else {
+      const guestCart = await buildGuestCart(body.items, body.couponCode);
+      if (!guestCart.ok) {
+        return NextResponse.json(
+          { success: false, error: guestCart.error },
+          { status: guestCart.status },
+        );
+      }
+      cart = guestCart.cart;
+    }
+
     if (!cart || cart.items.length === 0) {
       return NextResponse.json(
         { success: false, error: "Your cart is empty" },
@@ -107,7 +115,7 @@ export async function POST(request: NextRequest) {
     // Calculate totals
     const totals = await CartRepository.calculateTotalsWithPromotions(
       cart,
-      session.user.id,
+      userId,
     );
 
     // Create a single payment reference for all orders
@@ -154,7 +162,7 @@ export async function POST(request: NextRequest) {
         OrderInterface,
         "_id" | "orderNumber" | "createdAt" | "updatedAt"
       > = {
-        userId: new ObjectId(session.user.id),
+        userId: userId ? new ObjectId(userId) : undefined,
         customerEmail: body.customerEmail,
         customerName: body.customerName,
         customerPhone: body.customerPhone,
@@ -212,7 +220,7 @@ export async function POST(request: NextRequest) {
       await CouponRepository.recordUsage(
         new ObjectId(totals.autoPromotion.couponId),
         totals.autoPromotion.code,
-        new ObjectId(session.user.id),
+        userId ? new ObjectId(userId) : null,
         { orderId: orders[0]._id },
         totals.discount,
       );
@@ -227,7 +235,7 @@ export async function POST(request: NextRequest) {
         await CouponRepository.recordUsage(
           coupon._id,
           cart.couponCode,
-          new ObjectId(session.user.id),
+          userId ? new ObjectId(userId) : null,
           { orderId: orders[0]._id! },
           totals.discount
         );
@@ -257,6 +265,7 @@ export async function POST(request: NextRequest) {
             customerName: body.customerName,
             couponCode: cart.couponCode ?? totals.autoPromotion?.code,
             discount: totals.discount,
+            userId: userId ?? undefined,
           },
         }),
       }

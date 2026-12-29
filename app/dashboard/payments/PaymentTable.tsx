@@ -126,8 +126,13 @@ export default function PaymentTable({
     });
   };
 
-  const getStatusBadge = (status: string, dueDate?: Date) => {
+  const getStatusBadge = (
+    status: string,
+    dueDate?: Date,
+    source?: PaymentInterface["source"],
+  ) => {
     const isOverdue =
+      source !== "product" &&
       dueDate &&
       new Date() > new Date(dueDate) &&
       status !== "completed" &&
@@ -242,7 +247,7 @@ export default function PaymentTable({
                 <div className="relative">
                   <input
                     type="text"
-                    placeholder="Name, email, or booking ID..."
+                    placeholder="Name, email, booking, or order ID..."
                     className="input input-bordered w-full pr-10"
                     value={searchFilter}
                     onChange={(e) => setSearchFilter(e.target.value)}
@@ -273,14 +278,14 @@ export default function PaymentTable({
               {/* Service Filter */}
               <div className="form-control">
                 <label className="label">
-                  <span className="label-text font-medium">Service Type</span>
+                  <span className="label-text font-medium">Service / Product</span>
                 </label>
                 <select
                   className="select select-bordered w-full p-2"
                   value={serviceFilter}
                   onChange={(e) => setServiceFilter(e.target.value)}
                 >
-                  <option value="">All Services</option>
+                  <option value="">All Services and Products</option>
                   {uniqueServices.map((service) => (
                     <option key={service} value={service}>
                       {service}
@@ -348,8 +353,8 @@ export default function PaymentTable({
           <table className="table w-full">
             <thead>
               <tr>
-                <th className="text-left">Booking ID</th>
-                <th className="text-left">Parent / Child</th>
+                <th className="text-left">Reference</th>
+                <th className="text-left">Customer / Item</th>
                 <th className="text-left">Service</th>
                 <th className="text-left">Amount</th>
                 <th className="text-left">Status</th>
@@ -382,11 +387,17 @@ export default function PaymentTable({
                 </tr>
               ) : (
                 currentPayments.map((payment) => (
-                  <tr key={payment._id} className="hover:bg-base-200">
+                  <tr
+                    key={`${payment.source}-${payment._id}`}
+                    className="hover:bg-base-200"
+                  >
                     <td>
                       <span className="font-mono text-sm">
                         #{payment.bookingId}
                       </span>
+                      <div className="text-xs text-gray-500 capitalize">
+                        {payment.source}
+                      </div>
                     </td>
                     <td>
                       <div>
@@ -408,7 +419,11 @@ export default function PaymentTable({
                     </td>
 
                     <td>
-                      {getStatusBadge(payment.paymentStatus, payment.dueDate)}
+                      {getStatusBadge(
+                        payment.paymentStatus,
+                        payment.dueDate,
+                        payment.source,
+                      )}
                     </td>
                     <td>
                       <span className="text-sm">
@@ -442,15 +457,17 @@ export default function PaymentTable({
                               View Details
                             </a>
                           </li>
-                          <li>
-                            <a
-                              className="text-error"
-                              onClick={() => openDeleteModal(payment)}
-                            >
-                              <TrashIcon className="w-4 h-4" />
-                              Delete Record
-                            </a>
-                          </li>
+                          {payment.source === "booking" && (
+                            <li>
+                              <a
+                                className="text-error"
+                                onClick={() => openDeleteModal(payment)}
+                              >
+                                <TrashIcon className="w-4 h-4" />
+                                Delete Record
+                              </a>
+                            </li>
+                          )}
                         </ul>
                       </div>
                     </td>
@@ -553,7 +570,9 @@ export default function PaymentTable({
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label className="label font-medium">Booking ID</label>
+                  <label className="label font-medium">
+                    {viewPayment.source === "product" ? "Order" : "Booking ID"}
+                  </label>
                   <p className="font-mono text-sm">#{viewPayment.bookingId}</p>
                 </div>
                 <div>
@@ -562,15 +581,22 @@ export default function PaymentTable({
                     {getStatusBadge(
                       viewPayment.paymentStatus,
                       viewPayment.dueDate,
+                      viewPayment.source,
                     )}
                   </div>
                 </div>
                 <div>
-                  <label className="label font-medium">Parent Name</label>
+                  <label className="label font-medium">
+                    {viewPayment.source === "product"
+                      ? "Customer Name"
+                      : "Parent Name"}
+                  </label>
                   <p>{viewPayment.parentName}</p>
                 </div>
                 <div>
-                  <label className="label font-medium">Child Name</label>
+                  <label className="label font-medium">
+                    {viewPayment.source === "product" ? "Product" : "Child Name"}
+                  </label>
                   <p>{viewPayment.childName}</p>
                 </div>
                 <div>
@@ -598,7 +624,9 @@ export default function PaymentTable({
                   </p>
                 </div>
                 <div>
-                  <label className="label font-medium">Due Date</label>
+                  <label className="label font-medium">
+                    {viewPayment.source === "product" ? "Order Date" : "Due Date"}
+                  </label>
                   <p>{formatDate(viewPayment.dueDate)}</p>
                 </div>
                 {viewPayment.paymentDate && (

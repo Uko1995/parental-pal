@@ -3,7 +3,6 @@
 import { useState, useEffect, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
   TrashIcon,
@@ -14,6 +13,25 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import PhoneInput from "@/components/PhoneInput";
+
+function readGuestCart(): Cart | null {
+  const guestCart = localStorage.getItem("guest_cart");
+  if (!guestCart) return null;
+  try {
+    return JSON.parse(guestCart) as Cart;
+  } catch {
+    return null;
+  }
+}
+
+function writeGuestCart(cart: Cart | null) {
+  if (!cart || cart.items.length === 0) {
+    localStorage.removeItem("guest_cart");
+  } else {
+    localStorage.setItem("guest_cart", JSON.stringify(cart));
+  }
+  window.dispatchEvent(new Event("cart-updated"));
+}
 
 export interface CartItem {
   productId: string;
@@ -44,7 +62,6 @@ interface Cart {
 }
 
 export default function CartPage() {
-  const router = useRouter();
   const [cart, setCart] = useState<Cart | null>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
@@ -75,20 +92,11 @@ export default function CartPage() {
         // Check if user is guest
         if (data.isGuest) {
           setIsGuest(true);
-          // Load cart from localStorage for guest users
-          const guestCart = localStorage.getItem("guest_cart");
-          if (guestCart) {
-            const parsedCart = JSON.parse(guestCart);
-            setCart(parsedCart);
-          } else {
-            setCart(null);
-          }
+          setCart(readGuestCart());
         } else {
           setIsGuest(false);
           setCart(data.data);
         }
-      } else if (response.status === 401) {
-        router.push("/auth/signin?callbackUrl=/cart");
       }
     } catch (error) {
       console.error("Error fetching cart:", error);
@@ -96,7 +104,7 @@ export default function CartPage() {
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     fetchCart();
@@ -110,17 +118,14 @@ export default function CartPage() {
     setUpdating(true);
     try {
       if (isGuest) {
-        // Update guest cart in localStorage
-        const guestCart = localStorage.getItem("guest_cart");
-        if (guestCart) {
-          const parsedCart = JSON.parse(guestCart);
+        const parsedCart = readGuestCart();
+        if (parsedCart) {
           const itemIndex = parsedCart.items.findIndex(
             (item: CartItem) =>
               item.productId === productId && item.orderType === orderType
           );
           if (itemIndex !== -1) {
             parsedCart.items[itemIndex].quantity = newQuantity;
-            // Recalculate totals
             const subtotal = parsedCart.items.reduce(
               (sum: number, item: CartItem) =>
                 sum + item.unitPrice * item.quantity,
@@ -128,9 +133,8 @@ export default function CartPage() {
             );
             parsedCart.subtotal = subtotal;
             parsedCart.total = subtotal - (parsedCart.discount || 0);
-            localStorage.setItem("guest_cart", JSON.stringify(parsedCart));
+            writeGuestCart(parsedCart);
             setCart(parsedCart);
-            window.dispatchEvent(new Event("cart-updated"));
           }
         }
       } else {
@@ -161,15 +165,12 @@ export default function CartPage() {
     setUpdating(true);
     try {
       if (isGuest) {
-        // Remove from guest cart in localStorage
-        const guestCart = localStorage.getItem("guest_cart");
-        if (guestCart) {
-          const parsedCart = JSON.parse(guestCart);
+        const parsedCart = readGuestCart();
+        if (parsedCart) {
           parsedCart.items = parsedCart.items.filter(
             (item: CartItem) =>
               !(item.productId === productId && item.orderType === orderType)
           );
-          // Recalculate totals
           const subtotal = parsedCart.items.reduce(
             (sum: number, item: CartItem) =>
               sum + item.unitPrice * item.quantity,
@@ -177,9 +178,8 @@ export default function CartPage() {
           );
           parsedCart.subtotal = subtotal;
           parsedCart.total = subtotal - (parsedCart.discount || 0);
-          localStorage.setItem("guest_cart", JSON.stringify(parsedCart));
+          writeGuestCart(parsedCart.items.length > 0 ? parsedCart : null);
           setCart(parsedCart.items.length > 0 ? parsedCart : null);
-          window.dispatchEvent(new Event("cart-updated"));
           toast.success("Item removed from cart");
         }
       } else {
@@ -212,16 +212,39 @@ export default function CartPage() {
 
     setApplyingCoupon(true);
     try {
+      const guestCart = isGuest ? readGuestCart() : null;
       const response = await fetch("/api/cart/coupon", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: couponCode }),
+        body: JSON.stringify({
+          code: couponCode,
+          ...(isGuest ? { items: guestCart?.items || [] } : {}),
+        }),
       });
 
       const data = await response.json();
       if (data.success) {
         toast.success(data.message);
-        fetchCart(); // Refresh cart with updated totals
+        if (isGuest && guestCart) {
+          const nextCart = {
+            ...guestCart,
+            couponCode: data.data?.couponCode || couponCode,
+            couponDiscount: data.data?.discountAmount,
+            couponType: data.data?.discountType,
+            promoApplied: data.data?.promoApplied,
+            promoMessage: data.data?.promoMessage,
+            showCouponCode: data.data?.showCouponCode,
+            subtotal: data.data?.subtotal ?? guestCart.subtotal,
+            discount: data.data?.discount ?? 0,
+            total: data.data?.total ?? guestCart.total,
+            autoPromotion: data.data?.autoPromotion ?? null,
+            couponError: data.data?.couponError,
+          };
+          writeGuestCart(nextCart);
+          setCart(nextCart);
+        } else {
+          fetchCart();
+        }
         setCouponCode("");
       } else {
         toast.error(data.error || "Failed to apply coupon");
@@ -242,7 +265,27 @@ export default function CartPage() {
       const data = await response.json();
       if (data.success) {
         toast.success("Coupon removed");
-        fetchCart();
+        if (isGuest) {
+          const guestCart = readGuestCart();
+          if (guestCart) {
+            const nextCart = {
+              ...guestCart,
+              couponCode: undefined,
+              couponDiscount: undefined,
+              couponType: undefined,
+              promoApplied: false,
+              promoMessage: undefined,
+              discount: 0,
+              total: guestCart.subtotal,
+              autoPromotion: null,
+              couponError: undefined,
+            };
+            writeGuestCart(nextCart);
+            setCart(nextCart);
+          }
+        } else {
+          fetchCart();
+        }
       }
     } catch {
       toast.error("Failed to remove coupon");
@@ -278,10 +321,19 @@ export default function CartPage() {
         return;
       }
 
+      const guestCart = isGuest ? readGuestCart() : null;
       const response = await fetch("/api/cart/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          ...(isGuest
+            ? {
+                items: guestCart?.items || cart?.items || [],
+                couponCode: guestCart?.couponCode || cart?.couponCode,
+              }
+            : {}),
+        }),
       });
 
       const data = await response.json();

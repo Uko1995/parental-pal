@@ -200,7 +200,15 @@ export default function ParentInvoicesSection() {
       method: "POST",
     });
     if (res.ok) {
-      toast.success("Invoice submitted — you can pay now");
+      const data = await res.json();
+      toast.success(
+        data.emailSent
+          ? "Invoice submitted — check your email, then pay from this page"
+          : "Invoice submitted — you can pay now",
+      );
+      if (data.emailWarning) {
+        toast.error(data.emailWarning);
+      }
       setShowBuilder(false);
       setEditingId(null);
       setSelectedBookingId("");

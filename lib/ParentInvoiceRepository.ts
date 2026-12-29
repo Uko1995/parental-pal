@@ -63,6 +63,44 @@ export class ParentInvoiceRepository {
       .toArray();
   }
 
+  static async findUnpaidByPaymentDueDate(
+    dueDate: string,
+  ): Promise<ParentInvoiceInterface[]> {
+    const collection = await getCollection<ParentInvoiceInterface>(
+      this.collectionName,
+    );
+    return collection
+      .find({
+        paymentDueDate: dueDate,
+        status: { $in: ["pending_payment", "approved"] },
+        totalAmount: { $gt: 0 },
+        $or: [
+          { "payment.status": { $exists: false } },
+          { "payment.status": { $ne: "paid" } },
+        ],
+      })
+      .toArray();
+  }
+
+  static async markPaymentReminderSent(
+    id: string | ObjectId,
+    reminderType: "4_day" | "1_day",
+    sentAt: string,
+  ): Promise<void> {
+    const collection = await getCollection<ParentInvoiceInterface>(
+      this.collectionName,
+    );
+    const objectId = typeof id === "string" ? new ObjectId(id) : id;
+    const field =
+      reminderType === "4_day"
+        ? "paymentReminders.fourDaySentAt"
+        : "paymentReminders.oneDaySentAt";
+    await collection.updateOne(
+      { _id: objectId },
+      { $set: { [field]: sentAt, updatedAt: new Date() } },
+    );
+  }
+
   static async update(
     id: string,
     updates: Partial<ParentInvoiceInterface>,

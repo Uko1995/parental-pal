@@ -48,6 +48,10 @@ export interface ParentInvoiceInterface {
     transactionId?: string;
     paidAt?: Date;
   };
+  paymentReminders?: {
+    fourDaySentAt?: string;
+    oneDaySentAt?: string;
+  };
   createdAt: Date;
   updatedAt: Date;
 }

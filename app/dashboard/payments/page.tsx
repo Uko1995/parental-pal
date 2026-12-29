@@ -19,6 +19,7 @@ export interface PaymentInterface {
   paymentStatus: "pending" | "partial" | "completed" | "failed" | "refunded";
   paymentDate?: Date;
   dueDate: Date;
+  source: "booking" | "product";
   installments?: {
     amount: number;
     dueDate: Date;
@@ -60,6 +61,49 @@ function mapBookingPaymentStatus(
   }
 }
 
+function mapProductPaymentStatus(
+  status?: string,
+): PaymentInterface["paymentStatus"] {
+  switch (status) {
+    case "paid":
+    case "success":
+      return "completed";
+    case "refunded":
+      return "refunded";
+    case "failed":
+      return "failed";
+    default:
+      return "pending";
+  }
+}
+
+function mapPaymentMethod(
+  method?: string,
+): PaymentInterface["paymentMethod"] {
+  const normalized = (method || "").toLowerCase().replace(/_/g, "-");
+  if (normalized.includes("bank") || normalized.includes("transfer")) {
+    return "bank-transfer";
+  }
+  if (normalized.includes("cash")) return "cash";
+  if (
+    normalized.includes("ussd") ||
+    normalized.includes("mobile") ||
+    normalized.includes("qr")
+  ) {
+    return "mobile-money";
+  }
+  return "card";
+}
+
+function parseDate(value: unknown): Date | undefined {
+  if (value instanceof Date) return value;
+  if (typeof value === "string" && value) {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+  }
+  return undefined;
+}
+
 export default function PaymentsPage() {
   const [payments, setPayments] = useState<PaymentInterface[]>([]);
   const [analytics, setAnalytics] = useState<PaymentAnalytics | null>(null);
@@ -72,16 +116,22 @@ export default function PaymentsPage() {
       setLoading(true);
       setError(null);
 
-      // Fetch payments from bookings API (payments are derived from bookings)
-      const paymentsResponse = await fetch("/api/bookings");
+      const [paymentsResponse, ordersResponse] = await Promise.all([
+        fetch("/api/bookings"),
+        fetch("/api/orders"),
+      ]);
       if (!paymentsResponse.ok) {
         throw new Error("Failed to fetch payments data");
       }
+      if (!ordersResponse.ok) {
+        throw new Error("Failed to fetch product payments");
+      }
 
       const paymentsData = await paymentsResponse.json();
+      const ordersData = await ordersResponse.json();
 
       // Transform bookings into payment records
-      const transformedPayments: PaymentInterface[] =
+      const bookingPayments: PaymentInterface[] =
         paymentsData.bookings?.map((booking: Record<string, unknown>) => {
           // Extract child names from the children array
           const children = (booking.children as Array<{ name: string }>) || [];
@@ -89,33 +139,30 @@ export default function PaymentsPage() {
             children.map((child) => child.name).join(", ") || "N/A";
 
           return {
-            _id: booking._id,
-            bookingId: booking._id,
+            _id: String(booking._id),
+            bookingId: String(booking._id),
             childName: childNames,
-            parentName: booking.parentName || "N/A",
-            parentEmail: booking.parentEmail || "N/A",
-            service: booking.serviceType || "N/A",
+            parentName: String(booking.parentName || "N/A"),
+            parentEmail: String(booking.parentEmail || "N/A"),
+            service: String(booking.serviceType || "N/A"),
             amount:
               (booking.pricing as { totalAmount?: number })?.totalAmount ||
               (booking as { totalCost?: number }).totalCost ||
               0,
             amountPaid:
               (booking.payment as { paidAmount?: number })?.paidAmount || 0,
-            paymentMethod:
-              (booking.payment as { method?: string })?.method || "bank-transfer",
+            paymentMethod: mapPaymentMethod(
+              (booking.payment as { method?: string })?.method ||
+                "bank-transfer",
+            ),
             paymentStatus: mapBookingPaymentStatus(
               (booking.payment as { status?: string })?.status,
             ),
-            paymentDate:
-              (booking.payment as { paymentDate?: string })?.paymentDate
-                ? new Date(
-                    (booking.payment as { paymentDate: string }).paymentDate,
-                  )
-                : undefined,
-            dueDate:
-              booking.dueDate && typeof booking.dueDate === "string"
-                ? new Date(booking.dueDate)
-                : new Date(),
+            paymentDate: parseDate(
+              (booking.payment as { paymentDate?: string })?.paymentDate,
+            ),
+            dueDate: parseDate(booking.dueDate) || new Date(),
+            source: "booking" as const,
             installments: Array.isArray(booking.installments)
               ? booking.installments
               : [],
@@ -123,52 +170,81 @@ export default function PaymentsPage() {
               typeof booking.paymentNotes === "string"
                 ? booking.paymentNotes
                 : undefined,
-            createdAt:
-              booking.createdAt && typeof booking.createdAt === "string"
-                ? new Date(booking.createdAt)
-                : new Date(),
-            updatedAt:
-              booking.updatedAt && typeof booking.updatedAt === "string"
-                ? new Date(booking.updatedAt)
-                : new Date(),
+            createdAt: parseDate(booking.createdAt) || new Date(),
+            updatedAt: parseDate(booking.updatedAt) || new Date(),
           };
         }) || [];
+
+      const productPayments: PaymentInterface[] =
+        ordersData.orders?.map((order: Record<string, unknown>) => {
+          const payment = (order.payment || {}) as {
+            status?: string;
+            amount?: number;
+            method?: string;
+            paidAt?: string;
+          };
+          const customer = (order.customerInfo || {}) as {
+            name?: string;
+            email?: string;
+          };
+          const paymentStatus = mapProductPaymentStatus(payment.status);
+          const amount =
+            Number(payment.amount) ||
+            Number(order.totalAmount) ||
+            0;
+          const orderType = String(order.type || order.orderType || "product");
+          const createdAt = parseDate(order.createdAt) || new Date();
+
+          return {
+            _id: String(order._id),
+            bookingId: String(order.orderNumber || order._id),
+            childName: String(order.productTitle || "Product"),
+            parentName: String(customer.name || order.customerName || "N/A"),
+            parentEmail: String(customer.email || order.customerEmail || "N/A"),
+            service:
+              orderType === "paperback"
+                ? "Product Paperback"
+                : orderType === "softcopy"
+                  ? "Product PDF"
+                  : "Product",
+            amount,
+            amountPaid: paymentStatus === "completed" ? amount : 0,
+            paymentMethod: mapPaymentMethod(
+              payment.method || String(order.provider || "card"),
+            ),
+            paymentStatus,
+            paymentDate: parseDate(payment.paidAt) || parseDate(order.paidAt),
+            dueDate: createdAt,
+            source: "product" as const,
+            notes:
+              typeof order.orderNumber === "string"
+                ? `Order ${order.orderNumber}`
+                : undefined,
+            createdAt,
+            updatedAt: parseDate(order.updatedAt) || createdAt,
+          };
+        }) || [];
+
+      const transformedPayments = [...bookingPayments, ...productPayments];
 
       setPayments(transformedPayments);
 
       // Calculate analytics
       const totalPayments = transformedPayments.length;
-      // Total revenue = only count bookings with payment.status === 'paid'
-      const totalRevenue =
-        paymentsData.bookings
-          ?.filter(
-            (booking: Record<string, unknown>) =>
-              (booking.payment as { status?: string })?.status === "paid"
-          )
-          .reduce(
-            (sum: number, booking: Record<string, unknown>) =>
-              sum +
-              ((booking.pricing as { totalAmount?: number })?.totalAmount || 0),
-            0
-          ) || 0;
-      // Pending amount = only count bookings with payment.status === 'pending'
-      const pendingAmount =
-        paymentsData.bookings
-          ?.filter(
-            (booking: Record<string, unknown>) =>
-              (booking.payment as { status?: string })?.status === "pending"
-          )
-          .reduce(
-            (sum: number, booking: Record<string, unknown>) =>
-              sum +
-              ((booking.pricing as { totalAmount?: number })?.totalAmount || 0),
-            0
-          ) || 0;
+      const totalRevenue = transformedPayments
+        .filter((payment) => payment.paymentStatus === "completed")
+        .reduce((sum, payment) => sum + (payment.amountPaid || payment.amount), 0);
+      const pendingAmount = transformedPayments
+        .filter((payment) => payment.paymentStatus === "pending")
+        .reduce((sum, payment) => sum + payment.amount, 0);
       const completedPayments = transformedPayments.filter(
         (p) => p.paymentStatus === "completed"
       ).length;
       const overduePayments = transformedPayments.filter(
-        (p) => p.paymentStatus === "pending" && new Date() > new Date(p.dueDate)
+        (p) =>
+          p.source === "booking" &&
+          p.paymentStatus === "pending" &&
+          new Date() > new Date(p.dueDate),
       ).length;
       const averagePayment =
         totalPayments > 0 ? totalRevenue / totalPayments : 0;
@@ -373,7 +449,7 @@ export default function PaymentsPage() {
         <div>
           <h1 className="text-lg font-bold text-gray-900">Payments</h1>
           <p className="text-gray-600 mt-1">
-            Track and manage all payment records and analytics
+            Track booking and product payment records and analytics
           </p>
         </div>
 

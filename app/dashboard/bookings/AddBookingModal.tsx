@@ -265,9 +265,14 @@ const AddBookingModal = forwardRef<
 
       const invoiceNumber = data.invoice?.invoiceNumber || "invoice";
       toastSuccessOnce(
-        `Invoice ${invoiceNumber} submitted — parent can pay from their profile`,
+        data.emailSent
+          ? `Invoice ${invoiceNumber} submitted and emailed to the parent`
+          : `Invoice ${invoiceNumber} submitted — parent can pay from their profile`,
         "admin-past-invoice-submitted",
       );
+      if (data.emailWarning) {
+        toastErrorOnce(data.emailWarning, "admin-past-invoice-email-warning");
+      }
       resetForm();
       onClose();
       onSuccess();
