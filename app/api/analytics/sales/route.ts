@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import clientPromise from "@/lib/mongodb";
+import { getDb } from "@/lib/mongodb";
 
 // Get sales analytics data
 export async function GET() {
@@ -14,8 +14,7 @@ export async function GET() {
       );
     }
 
-    const client = await clientPromise();
-    const db = client.db();
+    const db = await getDb();
 
     // Get date ranges
     const now = new Date();

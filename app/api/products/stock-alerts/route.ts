@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
-import clientPromise from "@/lib/mongodb";
+import { getDb } from "@/lib/mongodb";
 import { sendEmail } from "@/lib/email-service";
 
 // Get low stock products
@@ -15,8 +15,7 @@ export async function GET() {
       );
     }
 
-    const client = await clientPromise();
-    const db = client.db();
+    const db = await getDb();
 
     // Get low stock threshold from settings or use default
     const settings = await db
@@ -101,8 +100,7 @@ export async function POST() {
       );
     }
 
-    const client = await clientPromise();
-    const db = client.db();
+    const db = await getDb();
 
     // Get low stock threshold
     const settings = await db

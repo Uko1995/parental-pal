@@ -88,7 +88,7 @@ Configured for Vercel (`vercel.json`). Set env vars per environment:
 
 | Environment | `MONGODB_DB_NAME` |
 |-------------|-------------------|
-| **Production** (Vercel) | `parental-pal` (or omit — same as default) |
+| **Production** (Vercel) | `parental-pal` |
 | **Local / Preview** | `parental-pal_dev` |
 
 Keep the same `MONGODB_URI` cluster on Production unless you use separate Atlas users. Dev DB is already seeded from your prod copy — no need to run `init-db` locally.
